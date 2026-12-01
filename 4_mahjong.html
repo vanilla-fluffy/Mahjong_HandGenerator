@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>4麻配牌ジェネレーター</title>
+	<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="header-title color4">麻雀配牌ジェネレーター 4麻Ver.</div>
+<div class="main-ui">
+	<div class="section-container">
+		<div class="dora-label">ドラ表示牌</div>
+		<div id="dora-area" class="tile-row"></div>
+	</div>
+
+	<div class="section-container">
+		<div class="tile-row">
+			<div id="hand-area" class="tile-row"></div>
+			<div class="tsumo-container">
+				<div class="tsumo-label">ツモ</div>
+				<div id="tsumo-area" class="tile-row"></div>
+			</div>
+		</div>
+	</div>
+
+	<div class="log-container">
+		<textarea id="log-output" readonly placeholder="ここにデータが蓄積されます..."></textarea>
+	</div>
+</div>
+
+<div class="footer">
+	<button class="btn4-draw" onclick="draw()">再生成</button>
+	<button class="btn4-export" onclick="exportToTxt()">牌譜エクスポート</button>
+</div>
+
+<script>
+	const IMAGE_PATH = "images/"; 
+	let allGeneratedData = []; 
+
+	function generateDeck() {
+		let deck = [];
+		['m', 'p', 's'].forEach(suit => {
+			for (let i = 1; i <= 9; i++) {
+				if (i === 5) {
+					for (let j = 0; j < 3; j++) deck.push('5' + suit);
+					deck.push('0' + suit); // 赤5
+				} else {
+					for (let j = 0; j < 4; j++) deck.push(i + suit);
+				}
+			}
+		});
+		for (let i = 1; i <= 7; i++) {
+			for (let j = 0; j < 4; j++) deck.push(i + 'z');
+		}
+		return deck;
+	}
+
+	function shuffle(array) {
+		for (let i = array.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[array[i], array[j]] = [array[j], array[i]];
+		}
+		return array;
+	}
+
+	function sortHand(hand) {
+		return hand.sort((a, b) => {
+			const suitOrder = { 'm': 1, 'p': 2, 's': 3, 'z': 4 };
+			const valA = parseInt(a[0]);
+			const suitA = a.slice(-1);
+			const valB = parseInt(b[0]);
+			const suitB = b.slice(-1);
+
+			if (suitA !== suitB) return suitOrder[suitA] - suitOrder[suitB];
+            
+			const realValA = (valA === 0) ? 5 : valA;
+			const realValB = (valB === 0) ? 5 : valB;
+            
+			if (realValA !== realValB) {
+				return realValA - realValB;
+			} else {
+				return valB - valA; 
+			}
+		});
+	}
+
+	// ドラ表示牌から「ドラ」を割り出す関数
+	function getActualDora(indicator) {
+		const val = parseInt(indicator[0]);
+		const suit = indicator.slice(-1);
+
+		// 数牌 (赤ドラ[0m,0p,0s]が表示牌になった場合、5として処理)
+		if (suit === 'm' || suit === 'p' || suit === 's') {
+			const realVal = (val === 0) ? 5 : val;
+			const nextVal = (realVal === 9) ? 1 : realVal + 1;
+			return nextVal + suit;
+		}
+        
+		// 字牌 (東南西北 / 白發中)
+		if (suit === 'z') {
+			if (val >= 1 && val <= 4) {
+				const nextVal = (val === 4) ? 1 : val + 1;
+				return nextVal + 'z';
+			}
+			if (val >= 5 && val <= 7) {
+				const nextVal = (val === 7) ? 5 : val + 1;
+				return nextVal + 'z';
+			}
+		}
+		return indicator;
+	}
+
+	function createImg(tileCode) {
+		const img = document.createElement('img');
+		img.src = `${IMAGE_PATH}${tileCode}.png`;
+		img.alt = tileCode;
+		img.className = 'tile-img';
+		img.onerror = function() {
+			this.style.width = "40px";
+			this.style.height = "56px";
+			this.style.background = "#fff";
+		};
+		return img;
+	}
+
+	function draw() {
+		const deck = shuffle(generateDeck());
+		const hand = sortHand(deck.slice(0, 13));
+		const tsumo = deck[13];
+		const doraIndicator = deck[14]; // ドラ表示牌
+
+		// ドラを算出
+		const actualDora = getActualDora(doraIndicator);
+
+		// 画面描画
+		const handDiv = document.getElementById('hand-area');
+		const tsumoDiv = document.getElementById('tsumo-area');
+		const doraDiv = document.getElementById('dora-area');
+		handDiv.innerHTML = ''; tsumoDiv.innerHTML = ''; doraDiv.innerHTML = '';
+
+		hand.forEach(t => handDiv.appendChild(createImg(t)));
+		tsumoDiv.appendChild(createImg(tsumo));
+		doraDiv.appendChild(createImg(doraIndicator)); // 画面に表示牌を置く
+
+		// --- テキストデータの生成 ---
+		const handStr = hand.join('');
+		const record = `hands:${handStr} tsumo:${tsumo} dora:${actualDora}`;
+        
+		allGeneratedData.push(record);
+
+		// テキストエリアに最新のログを反映
+		const logTextArea = document.getElementById('log-output');
+		logTextArea.value = allGeneratedData.join('\n');
+		logTextArea.scrollTop = logTextArea.scrollHeight;
+	}
+
+	function exportToTxt() {
+		if (allGeneratedData.length === 0) {
+			alert("データがありません。配牌を生成してください。");
+			return;
+		}
+        
+		const textContent = allGeneratedData.join('\n');
+        
+		const blob = new Blob([textContent], { type: 'text/plain' });
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(blob);
+		a.download = '4ma_hands.txt';
+		a.click();
+		URL.revokeObjectURL(a.href);
+	}
+
+	draw();
+</script>
+</body>
+</html>
